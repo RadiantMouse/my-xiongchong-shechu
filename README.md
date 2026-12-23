@@ -55,7 +55,7 @@ Then configure `"command": "windows-vision-mcp"` (or `%USERPROFILE%\.local\bin\w
 
 ### 3. Antigravity Plugin Bundle
 
-Copy the `plugin/` directory from this repository into `%USERPROFILE%\.gemini\config\plugins\windows-vision\` to install the complete bundle (MCP server + zero-offload visual skill + 6 desktop GUI safety rules) as a single toggleable plugin.
+Copy the `plugin/` directory from this repository into `%USERPROFILE%\.gemini\config\plugins\windows-vision\` to install the complete bundle (MCP server + zero-offload visual skill + 10 battle-tested desktop GUI safety & client-delivery rules: **cropped preview before full export**, **5-minute active follow-up watch**, **mixed-style caret protection**, **pixel-diff circuit breaker**, and **strict privacy separation** so personal contacts/tone rules stay strictly local) as a single toggleable plugin.
 
 ---
 

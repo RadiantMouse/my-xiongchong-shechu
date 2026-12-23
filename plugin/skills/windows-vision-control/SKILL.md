@@ -20,8 +20,12 @@ Use **`windows-vision-mcp`** (`Peek` + `BatchAct`) to eliminate image-offload ro
 
 - **Design Canvas Apps (e.g. Canva Desktop)**:
   - If clicking an icon hits a larger text box stacked above it in Z-order, open `调整图层` / Layers via `click_text`, select the icon layer directly, then nudge with `shortcut("shift+right", repeat=N)`.
+  - For mixed-style text boxes (different colors/sizes inside one box), avoid `Ctrl+A` + paste; use `Ctrl+Home` / `Ctrl+End` + `Delete` / `Backspace` + targeted `type` to keep formatting intact.
+  - **Cropped Preview First**: For micro-tweaks requested by reviewers, compose a clean cropped preview image of only the changed area(s) and send it for sign-off before running a full multi-page export.
   - For exporting multi-page PNG ZIPs cleanly without filename-collision overwrite prompts, use `shortcut("alt+n")` inside the Windows `#32770` Save As dialog and type a unique timestamped `.zip` filename before pressing Enter, then stitch extracted pages losslessly with Python `PIL`.
-- **Desktop Messaging Apps (e.g. WeChat)**:
+- **Desktop Messaging Apps (e.g. WeChat) & Active Follow-Up**:
   - Always verify the exact active chat/group header via OCR before pasting files or sending messages.
   - Copy local images/files with PowerShell `Set-Clipboard -Path "<file>"`, focus the input box, `ctrl+v`, verify preview, then click Send.
   - Trigger real `@` mentions with `type(text="@", paste=False)`, OCR-locate the target member in the popup, and click it.
+  - **5-Minute Active Watch**: After sending a local preview for approval, schedule a lightweight timer (e.g. 45–60s intervals, up to 5 minutes total) to check for replies automatically—continuing tweaks or exporting the final deliverable as soon as approved.
+  - **Private Persona Layer**: Keep any personal tone rules, sticker-pack preferences, and contact honorifics in a private local memory file (outside the shared plugin/repo) and layer them on top at runtime.
