@@ -1,6 +1,6 @@
-# Windows Vision MCP
+# 我的小熊虫社畜 · Windows Vision MCP 🐻👑
 
-> **Zero-offload local visual GUI automation MCP server for Windows 10/11** — built for AI coding & desktop agents (Antigravity, Claude Desktop, Cursor, Windsurf, Cline).
+> **我的小熊虫社畜（Windows Vision MCP）** — Zero-offload local visual GUI automation MCP server for Windows 10/11, built for AI coding & desktop agents (Antigravity, Claude Desktop, Cursor, Windsurf, Cline).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
@@ -37,7 +37,7 @@ Make sure [`uv`](https://docs.astral.sh/uv/) is installed, then add to your MCP 
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/RadiantMouse/windows-vision-mcp",
+        "git+https://github.com/RadiantMouse/my-xiongchong-shechu",
         "windows-vision-mcp"
       ]
     }
@@ -48,7 +48,7 @@ Make sure [`uv`](https://docs.astral.sh/uv/) is installed, then add to your MCP 
 ### 2. Permanent local install (instant startup, zero cold check)
 
 ```powershell
-uv tool install git+https://github.com/RadiantMouse/windows-vision-mcp
+uv tool install git+https://github.com/RadiantMouse/my-xiongchong-shechu
 ```
 
 Then configure `"command": "windows-vision-mcp"` (or `%USERPROFILE%\.local\bin\windows-vision-mcp.exe`).

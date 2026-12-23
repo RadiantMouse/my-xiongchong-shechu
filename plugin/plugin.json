@@ -1,14 +1,14 @@
 {
   "name": "windows-vision",
-  "displayName": "Windows Vision",
+  "displayName": "我的小熊虫社畜 · Windows Vision",
   "version": "1.0.0",
-  "description": "Zero-offload local visual Windows GUI control plugin: RapidOCR + OpenCV icon centroid grounding, <=8-step safe BatchAct, and strict desktop GUI safety guardrails.",
+  "description": "我的小熊虫社畜（Windows Vision）—— 零落盘本地视觉 Windows GUI 自动化插件：RapidOCR + OpenCV 图标质心定位、<=8 步安全连招 BatchAct 与桌面熔断护栏。",
   "author": {
     "name": "RadiantMouse",
     "url": "https://github.com/RadiantMouse"
   },
-  "homepage": "https://github.com/RadiantMouse/windows-vision-mcp",
-  "repository": "https://github.com/RadiantMouse/windows-vision-mcp",
+  "homepage": "https://github.com/RadiantMouse/my-xiongchong-shechu",
+  "repository": "https://github.com/RadiantMouse/my-xiongchong-shechu",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Scan the active desktop window with Peek OCR and list clickable UI controls",

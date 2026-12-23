@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/RadiantMouse/windows-vision-mcp",
+        "git+https://github.com/RadiantMouse/my-xiongchong-shechu",
         "windows-vision-mcp"
       ]
     }

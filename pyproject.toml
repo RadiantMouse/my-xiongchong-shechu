@@ -33,8 +33,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/RadiantMouse/windows-vision-mcp"
-Repository = "https://github.com/RadiantMouse/windows-vision-mcp"
+Homepage = "https://github.com/RadiantMouse/my-xiongchong-shechu"
+Repository = "https://github.com/RadiantMouse/my-xiongchong-shechu"
 
 [project.scripts]
 windows-vision-mcp = "windows_vision_mcp.server:main"
