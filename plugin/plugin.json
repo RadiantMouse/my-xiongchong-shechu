@@ -1,0 +1,18 @@
+{
+  "name": "windows-vision",
+  "displayName": "Windows Vision",
+  "version": "1.0.0",
+  "description": "Zero-offload local visual Windows GUI control plugin: RapidOCR + OpenCV icon centroid grounding, <=8-step safe BatchAct, and strict desktop GUI safety guardrails.",
+  "author": {
+    "name": "RadiantMouse",
+    "url": "https://github.com/RadiantMouse"
+  },
+  "homepage": "https://github.com/RadiantMouse/windows-vision-mcp",
+  "repository": "https://github.com/RadiantMouse/windows-vision-mcp",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Scan the active desktop window with Peek OCR and list clickable UI controls",
+    "Use BatchAct to align elements in my open desktop design app safely",
+    "Export the current design and stitch pages into a lossless PNG"
+  ]
+}

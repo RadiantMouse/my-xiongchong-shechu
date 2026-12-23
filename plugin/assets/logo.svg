@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#bg)"/>
+  <!-- Corner targeting brackets -->
+  <path d="M30 44 V30 H44 M84 30 H98 V44 M98 84 V98 H84 M44 98 H30 V84"
+        fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <!-- Stylized vision eye -->
+  <path d="M28 64 C38 45, 90 45, 100 64 C90 83, 38 83, 28 64 Z"
+        fill="#0F172A" fill-opacity="0.35" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="64" cy="64" r="14" fill="#FFFFFF"/>
+  <!-- Lightning speed spark inside pupil -->
+  <path d="M66 53 L58 65 H64 L62 75 L70 63 H64 Z" fill="url(#bolt)"/>
+</svg>

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "windows-vision-mcp": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/RadiantMouse/windows-vision-mcp",
+        "windows-vision-mcp"
+      ]
+    }
+  }
+}

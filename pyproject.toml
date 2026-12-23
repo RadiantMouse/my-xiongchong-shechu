@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "windows-vision-mcp"
+version = "1.0.0"
+description = "Zero-offload local visual Windows GUI MCP server: RapidOCR + OpenCV icon centroid grounding + <=8-step safe BatchAct with true Win32 modifier shortcuts and pixel-diff circuit breaker."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "RadiantMouse" }
+]
+keywords = ["mcp", "windows", "gui-automation", "ocr", "rapidocr", "opencv", "vision", "ai-agent"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "fastmcp>=2.0.0",
+    "pillow>=10.0.0",
+    "numpy>=1.26.0",
+    "psutil>=5.9.0",
+    "rapidocr-onnxruntime>=1.4.0",
+    "opencv-python-headless>=4.9.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/RadiantMouse/windows-vision-mcp"
+Repository = "https://github.com/RadiantMouse/windows-vision-mcp"
+
+[project.scripts]
+windows-vision-mcp = "windows_vision_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/windows_vision_mcp"]
