@@ -40,8 +40,18 @@ def run_peek(
     t0 = time.perf_counter()
     fg = win32_io.get_foreground_info()
     cursor = win32_io.get_cursor_pos()
-    raw = win32_io.get_screenshot()
-    cropped, crop_rect = vision.crop_pil(raw, crop)
+    screen_size = win32_io.get_screen_size()
+    if crop and len(crop) == 4:
+        x1 = max(0, min(screen_size[0] - 1, int(crop[0])))
+        y1 = max(0, min(screen_size[1] - 1, int(crop[1])))
+        x2 = max(x1 + 1, min(screen_size[0], int(crop[2])))
+        y2 = max(y1 + 1, min(screen_size[1], int(crop[3])))
+        crop_rect = [x1, y1, x2, y2]
+        cropped = win32_io.get_screenshot(crop=crop_rect)
+    else:
+        cropped = win32_io.get_screenshot()
+        crop_rect = [0, 0, cropped.size[0], cropped.size[1]]
+        screen_size = cropped.size
 
     ocr_text = ""
     if ocr:
@@ -49,7 +59,7 @@ def run_peek(
         ocr_text = "\n" + vision.format_ocr_lines(ocr_items)
 
     jpeg_bytes, meta = vision.encode_jpeg(
-        cropped, crop_rect, raw.size, max_width=max_width, quality=quality, grid=grid
+        cropped, crop_rect, screen_size, max_width=max_width, quality=quality, grid=grid
     )
     saved_to = save_path or (DEFAULT_SAVE_PATH if not return_image else None)
     if saved_to:

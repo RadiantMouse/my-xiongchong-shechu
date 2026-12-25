@@ -1,4 +1,4 @@
-"""FastMCP stdio server entrypoint for windows-vision-mcp (with automatic hot-reload)."""
+"""FastMCP stdio server entrypoint for windows-vision-mcp 1.5 (with automatic hot-reload)."""
 
 from __future__ import annotations
 
@@ -46,9 +46,11 @@ def build_server() -> FastMCP:
         name="windows-vision-mcp",
         instructions=(
             "Zero-offload local visual Windows GUI automation server. "
-            "Use Peek(ocr=True, return_image=False) for instant pure-text screen coordinates, "
-            "and BatchAct(steps=[...], expected_window=..., return_image=False) for 1..8 atomic "
-            "OCR/icon-grounded actions with foreground protection and pixel-diff verification."
+            "Use Peek(ocr=True, return_image=False) for fast pure-text screen coordinates, "
+            "BatchAct(steps=[...], expected_window=..., return_image=False) for 1..8 atomic "
+            "OCR/icon-grounded actions with reliable foreground switching and pixel-diff verification, "
+            "WeChatSend(...) for sub-second strict-verified WeChat replies with 12-series rotating native stickers, "
+            "and CanvaExportLongscroll(...) for one-shot timestamped lossless PNG export + vertical stitching."
         ),
     )
 
@@ -56,7 +58,7 @@ def build_server() -> FastMCP:
         name="Peek",
         description=(
             "Fast Windows screen inspector with TWO modes: "
-            "(1) ZERO-OFFLOAD TEXT MODE (ocr=True, return_image=False): runs local RapidOCR (~0.5-0.9s) and returns "
+            "(1) ZERO-OFFLOAD TEXT MODE (ocr=True, return_image=False): runs fast downscaled+cached RapidOCR and returns "
             "all text labels + exact physical screen centers [x,y] INLINE as pure text (zero MCP image offload!), "
             "plus saves compact JPEG to save_path for optional visual review. "
             "(2) VISUAL MODE (return_image=True): compact JPEG (~50KB) with optional crop=[x1,y1,x2,y2] and grid=True."
@@ -92,21 +94,10 @@ def build_server() -> FastMCP:
         name="BatchAct",
         description=(
             "Execute 1..8 atomic visible Windows GUI actions in ONE round-trip with per-step foreground guard, "
-            "true Win32 modifier-hold shortcuts (Shift+Right works!), IME-proof Unicode paste, pixel-diff circuit breaker, "
-            "and LIVE local RapidOCR + OpenCV icon grounding! Defaults to return_image=False (zero offload; pass save_path "
-            "when you want a clean JPEG snapshot to read at the end). "
-            "Supported ops: "
-            "'switch_app' ({name:'Canva'}), "
-            "'click' ({loc:[x,y], button?:'left', clicks?:1}), "
-            "'click_text' ({text:'Export', crop?:[...], offset?:[dx,dy], clicks?:1, index?:0}), "
-            "'find_icon_near' ({text:'Label', side:'right'|'left', dist?:95, click?:true, drag?:[dx,dy], nudge?:['shift+right',2]}), "
-            "'type' ({loc?:[x,y], text:'...', clear?:bool, press_enter?:bool, paste?:true}), "
-            "'shortcut' ({keys:'shift+right', repeat?:2}), "
-            "'move' ({loc:[x,y]}), "
-            "'drag' ({from:[x1,y1], to:[x2,y2], duration?:0.2}), "
-            "'drag_rel' ({loc?:[x,y], text?:'...', dx:12, dy:0, duration?:0.2}), "
-            "'scroll' ({loc?:[x,y], direction:'up'|'down', wheel_times?:3}), "
-            "'wait' ({sec:0.2}), 'clipboard_get' ({}), 'clipboard_set' ({text:'...'}), 'ocr_scan' ({crop?:[...]})."
+            "reliable Win32 TOPMOST-bounce switch_app, true Win32 modifier-hold shortcuts, IME-proof Unicode paste, "
+            "pixel-diff circuit breaker, and LIVE local RapidOCR + OpenCV icon grounding! Defaults to return_image=False. "
+            "Supported ops: 'switch_app', 'click', 'click_text', 'find_icon_near', 'type', 'shortcut', 'move', "
+            "'drag', 'drag_rel', 'scroll', 'wait', 'clipboard_get', 'clipboard_set', 'ocr_scan'."
         ),
         annotations=ToolAnnotations(
             title="BatchAct",
@@ -141,6 +132,68 @@ def build_server() -> FastMCP:
             ocr=ocr,
             diff_check=diff_check,
             save_path=save_path,
+        )
+
+    @mcp.tool(
+        name="WeChatSend",
+        description=(
+            "Fast (~1s) atomic WeChat message & native 12-series rotating 小熊虫 sticker sender. "
+            "REQUIRES expected_chat (verified via ~170ms direct narrow-crop top-left header OCR rejecting 搜一搜 so it never sends to the wrong chat). "
+            "Force-focuses WeChat main window, sends IME-proof text, and optionally sends a 100% native WeChat 小熊虫 sticker "
+            "rotated across all 12 safe series without repeats. "
+            "sticker_mood: 'receive', 'deliver', 'working', 'ok', 'thanks', 'cheer', 'happy', 'festive', 'check', 'apology', 'auto'."
+        ),
+        annotations=ToolAnnotations(
+            title="WeChatSend",
+            readOnlyHint=False,
+            destructiveHint=True,
+            idempotentHint=False,
+            openWorldHint=False,
+        ),
+    )
+    def _wechat_send(
+        expected_chat: str,
+        text: str | None = None,
+        sticker_mood: str | None = None,
+        sticker_name: str | None = None,
+    ) -> dict[str, Any]:
+        from windows_vision_mcp import wechat_fast
+
+        return wechat_fast.wechat_send_fast(
+            text=text,
+            sticker_mood=sticker_mood,
+            sticker_name=sticker_name,
+            expected_chat=expected_chat,
+        )
+
+    @mcp.tool(
+        name="CanvaExportLongscroll",
+        description=(
+            "One-shot Canva Desktop lossless PNG ZIP export & vertical longscroll stitcher. "
+            "Verifies the purple Download button is visible, saves a unique timestamped ZIP (via #32770 Alt+N), "
+            "extracts pages in strict numeric order (1..N), and stitches a lossless vertical PNG."
+        ),
+        annotations=ToolAnnotations(
+            title="CanvaExportLongscroll",
+            readOnlyHint=False,
+            destructiveHint=False,
+            idempotentHint=False,
+            openWorldHint=False,
+        ),
+    )
+    def _canva_export(
+        output_dir: str,
+        prefix: str = "canva_longscroll",
+        dl_button_loc: list[int] | None = None,
+        timeout_sec: float = 35.0,
+    ) -> dict[str, Any]:
+        from windows_vision_mcp import canva_export
+
+        return canva_export.export_canva_longscroll(
+            output_dir=output_dir,
+            prefix=prefix,
+            dl_button_loc=dl_button_loc,
+            timeout_sec=timeout_sec,
         )
 
     return mcp

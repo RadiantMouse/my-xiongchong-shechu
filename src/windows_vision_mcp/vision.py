@@ -1,9 +1,12 @@
-"""Local zero-offload vision primitives: RapidOCR, OpenCV icon centroid locator, pixel-diff, and grid JPEG."""
+"""Local zero-offload vision primitives: fast downscaled RapidOCR + frame cache, OpenCV icon centroid,
+pixel-diff, Set-of-Mark live JPEG encoder, and grid JPEG.
+"""
 
 from __future__ import annotations
 
 import io
 import threading
+import time
 from typing import Any
 
 import cv2
@@ -13,6 +16,13 @@ from PIL import Image as PILImage, ImageDraw, ImageFont
 
 _OCR_ENGINE: Any = None
 _OCR_LOCK = threading.Lock()
+_OCR_CACHE_LOCK = threading.Lock()
+_OCR_CACHE: dict[str, Any] = {
+    "rect": None,
+    "thumb": None,
+    "items": None,
+    "ts": 0.0,
+}
 
 
 def get_ocr_engine() -> Any:
@@ -23,7 +33,17 @@ def get_ocr_engine() -> Any:
             if _OCR_ENGINE is None:
                 from rapidocr_onnxruntime import RapidOCR
 
-                _OCR_ENGINE = RapidOCR(det_use_cuda=False, cls_use_cuda=False, rec_use_cuda=False)
+                # Pin intra_op_num_threads=4 (avoids hybrid-CPU thread thrashing) and det_limit_type='max'
+                # (prevents small crops like 325x60 headers from being upscaled 12x to 4000x736!).
+                _OCR_ENGINE = RapidOCR(
+                    det_limit_type="max",
+                    det_limit_side_len=960,
+                    intra_op_num_threads=4,
+                    inter_op_num_threads=1,
+                    det_use_cuda=False,
+                    cls_use_cuda=False,
+                    rec_use_cuda=False,
+                )
     return _OCR_ENGINE
 
 
@@ -43,16 +63,73 @@ def crop_pil(raw: PILImage.Image, crop: list[int] | None) -> tuple[PILImage.Imag
     return raw, [0, 0, orig_w, orig_h]
 
 
-def run_ocr(img: PILImage.Image, origin_x: int = 0, origin_y: int = 0) -> list[dict[str, Any]]:
-    """Run local RapidOCR (skipping angle classification for speed) and return REAL screen coords."""
-    rgb = np.array(img.convert("RGB"))
+def _make_thumb(bgr: np.ndarray) -> np.ndarray:
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    return cv2.resize(gray, (48, 30), interpolation=cv2.INTER_AREA)
+
+
+def compute_frame_thumb(raw: PILImage.Image) -> np.ndarray:
+    """Compute a tiny 64x40 grayscale fingerprint (<1ms) to detect screen changes."""
+    small = raw.resize((64, 40), PILImage.Resampling.BILINEAR).convert("L")
+    return np.asarray(small, dtype=np.int16)
+
+
+def has_screen_changed(
+    prev_thumb: np.ndarray | None,
+    curr_thumb: np.ndarray,
+    *,
+    pixel_delta: int = 8,
+    min_changed_pct: float = 0.35,
+) -> bool:
+    if prev_thumb is None or prev_thumb.shape != curr_thumb.shape:
+        return True
+    diff = np.abs(curr_thumb - prev_thumb) > pixel_delta
+    pct = 100.0 * float(np.count_nonzero(diff)) / max(1, diff.size)
+    return pct >= min_changed_pct
+
+
+def run_ocr(
+    img: PILImage.Image,
+    origin_x: int = 0,
+    origin_y: int = 0,
+    *,
+    max_side: int = 1280,
+    use_cache: bool = True,
+) -> list[dict[str, Any]]:
+    """Run fast local RapidOCR with smart downscaling + frame-diff cache, returning REAL screen coords."""
+    rgb = np.asarray(img.convert("RGB"))
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    h, w = bgr.shape[:2]
+    rect_key = (origin_x, origin_y, w, h, max_side)
+
+    thumb = _make_thumb(bgr) if use_cache else None
+    if use_cache and thumb is not None:
+        with _OCR_CACHE_LOCK:
+            if (
+                _OCR_CACHE["rect"] == rect_key
+                and _OCR_CACHE["thumb"] is not None
+                and (time.perf_counter() - _OCR_CACHE["ts"]) < 6.0
+            ):
+                delta = np.max(np.abs(thumb.astype(np.int16) - _OCR_CACHE["thumb"].astype(np.int16)))
+                if int(delta) < 6 and _OCR_CACHE["items"] is not None:
+                    return list(_OCR_CACHE["items"])
+
+    scale = 1.0
+    if max_side > 0 and max(w, h) > max_side:
+        scale = max_side / float(max(w, h))
+        nw = max(32, int(round(w * scale)))
+        nh = max(32, int(round(h * scale)))
+        ocr_in = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+    else:
+        ocr_in = bgr
+
     ocr = get_ocr_engine()
-    res, _ = ocr(bgr, use_det=True, use_cls=False, use_rec=True)
+    res, _ = ocr(ocr_in, use_det=True, use_cls=False, use_rec=True)
+    inv_scale = 1.0 / scale
     items: list[dict[str, Any]] = []
     for box, text, score in (res or []):
-        xs = [p[0] for p in box]
-        ys = [p[1] for p in box]
+        xs = [p[0] * inv_scale for p in box]
+        ys = [p[1] * inv_scale for p in box]
         x1 = int(round(min(xs))) + origin_x
         y1 = int(round(min(ys))) + origin_y
         x2 = int(round(max(xs))) + origin_x
@@ -66,6 +143,13 @@ def run_ocr(img: PILImage.Image, origin_x: int = 0, origin_y: int = 0) -> list[d
             }
         )
     items.sort(key=lambda d: (d["bbox"][1] // 14, d["bbox"][0]))
+
+    if use_cache and thumb is not None:
+        with _OCR_CACHE_LOCK:
+            _OCR_CACHE["rect"] = rect_key
+            _OCR_CACHE["thumb"] = thumb
+            _OCR_CACHE["items"] = list(items)
+            _OCR_CACHE["ts"] = time.perf_counter()
     return items
 
 
@@ -158,8 +242,8 @@ def compute_pixel_diff(
     origin_y: int = 0,
 ) -> dict[str, Any]:
     """Compute changed pixel percentage and changed bounding box in real screen coordinates (~8ms)."""
-    a = np.array(before_pil.convert("RGB"), dtype=np.int16)
-    b = np.array(after_pil.convert("RGB"), dtype=np.int16)
+    a = np.asarray(before_pil.convert("RGB"), dtype=np.int16)
+    b = np.asarray(after_pil.convert("RGB"), dtype=np.int16)
     if a.shape != b.shape:
         return {"changed_pct": -1.0, "changed_bbox": None}
     diff_mask = np.max(np.abs(a - b), axis=2) > 12
@@ -216,6 +300,86 @@ def draw_coord_grid(img: PILImage.Image, origin_x: int, origin_y: int, scale: fl
         sy += step
 
     return PILImage.alpha_composite(out, overlay).convert("RGB")
+
+
+def snap_target_near_patch(
+    raw: PILImage.Image,
+    query: str,
+    approx_px: int,
+    approx_py: int,
+    *,
+    half_w: int = 240,
+    half_h: int = 130,
+) -> dict[str, Any] | None:
+    """Ultra-fast (~35-90ms) Local Patch Magnetic Snap: runs RapidOCR only inside a tiny crop around
+    the model's approximate (x, y) coordinate to lock onto the exact pixel center of `query`."""
+    ow, oh = raw.size
+    x1 = max(0, int(approx_px) - half_w)
+    y1 = max(0, int(approx_py) - half_h)
+    x2 = min(ow, int(approx_px) + half_w)
+    y2 = min(oh, int(approx_py) + half_h)
+    if x2 - x1 < 24 or y2 - y1 < 20:
+        return None
+    patch = raw.crop((x1, y1, x2, y2))
+    items = run_ocr(patch, origin_x=x1, origin_y=y1, max_side=640, use_cache=False)
+    hit = find_text_match(items, query, index=0)
+    return hit
+
+
+def encode_live_frame(
+    raw: PILImage.Image,
+    *,
+    max_width: int = 960,
+    quality: int = 66,
+    controls: list[dict[str, Any]] | None = None,
+    ruler_ticks: bool = True,
+) -> bytes:
+    """Fast OpenCV JPEG encoder (~15-45ms) with subtle 0..1000 border ticks and optional UIA tags."""
+    ow, oh = raw.size
+    scale = min(1.0, max_width / float(ow))
+    nw, nh = max(64, int(round(ow * scale))), max(64, int(round(oh * scale)))
+
+    rgb = np.asarray(raw.convert("RGB"))
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    if scale < 1.0:
+        bgr = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+
+    if ruler_ticks:
+        # Subtle 0..1000 edge ticks so Gemini Live estimates normalized (x,y) coordinates accurately
+        for val in range(100, 1000, 100):
+            tx = int(round(val / 1000.0 * nw))
+            ty = int(round(val / 1000.0 * nh))
+            cv2.line(bgr, (tx, 0), (tx, 7), (45, 210, 255), 1)
+            cv2.putText(bgr, str(val), (max(2, tx - 10), 16), cv2.FONT_HERSHEY_SIMPLEX, 0.28, (30, 30, 30), 2, cv2.LINE_AA)
+            cv2.putText(bgr, str(val), (max(2, tx - 10), 16), cv2.FONT_HERSHEY_SIMPLEX, 0.28, (90, 230, 255), 1, cv2.LINE_AA)
+            cv2.line(bgr, (0, ty), (7, ty), (45, 210, 255), 1)
+            cv2.putText(bgr, str(val), (8, min(nh - 2, ty + 3)), cv2.FONT_HERSHEY_SIMPLEX, 0.28, (30, 30, 30), 2, cv2.LINE_AA)
+            cv2.putText(bgr, str(val), (8, min(nh - 2, ty + 3)), cv2.FONT_HERSHEY_SIMPLEX, 0.28, (90, 230, 255), 1, cv2.LINE_AA)
+
+    if controls:
+        for c in controls[:50]:
+            x1, y1, x2, y2 = [int(round(v * scale)) for v in c["bbox"]]
+            cid = str(c["id"])
+            cv2.rectangle(bgr, (x1, y1), (x2, y2), (36, 191, 251), 1)
+            tag_w = 10 + 7 * len(cid)
+            tx1 = max(0, min(nw - tag_w - 2, x1))
+            ty1 = max(0, y1 - 13)
+            cv2.rectangle(bgr, (tx1, ty1), (tx1 + tag_w, ty1 + 13), (24, 34, 48), -1)
+            cv2.putText(
+                bgr,
+                cid,
+                (tx1 + 2, ty1 + 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.35,
+                (110, 231, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
+    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+    if not ok:
+        raise RuntimeError("cv2.imencode failed for live frame")
+    return buf.tobytes()
 
 
 def encode_jpeg(

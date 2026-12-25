@@ -13,3 +13,6 @@ venv/
 !plugin/assets/*.png
 .DS_Store
 Thumbs.db
+*secrets*.json
+*.key
+.env

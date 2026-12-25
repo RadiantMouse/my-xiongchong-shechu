@@ -1,8 +1,8 @@
 {
   "name": "windows-vision",
   "displayName": "我的小熊虫社畜 · Windows Vision",
-  "version": "1.0.0",
-  "description": "我的小熊虫社畜（Windows Vision）—— 零落盘本地视觉 Windows GUI 自动化插件：RapidOCR + OpenCV 图标质心定位、<=8 步安全连招 BatchAct 与桌面熔断护栏。",
+  "version": "1.5.0",
+  "description": "我的小熊虫社畜（Windows Vision v1.5）—— 面向 Windows 桌面端（微信 ↔ 可画等）的高速零落盘视觉自动化 MCP：mss 极速抓屏 + 缩放缓存 RapidOCR、Win32 TOPMOST-bounce 强切窗、12 系列原生态轮换小熊虫极速发消息（严格群名校验防串群）与可画一键无损长图导出拼接。",
   "author": {
     "name": "RadiantMouse",
     "url": "https://github.com/RadiantMouse"
@@ -12,7 +12,7 @@
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Scan the active desktop window with Peek OCR and list clickable UI controls",
-    "Use BatchAct to align elements in my open desktop design app safely",
-    "Export the current design and stitch pages into a lossless PNG"
+    "Use BatchAct to align elements in my open Canva Desktop canvas safely",
+    "Export the open Canva design as a lossless vertical longscroll PNG with CanvaExportLongscroll"
   ]
 }
