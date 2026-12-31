@@ -168,9 +168,9 @@ def focus_wechat_main() -> tuple[int, list[int]]:
     return hwnd, win32_io.get_window_rect(hwnd)
 
 
-def _is_on_page_zero(ex: int, ey: int) -> bool:
+def _is_on_page_zero(popup_cx: int, ey: int) -> bool:
     """~3ms chroma check on slot 0 (dx=-220, dy=-67): Page 0 holds the pure grayscale smiley icon."""
-    sx, sy = ex + _SLOTS_DX[0], ey + _TAB_DY
+    sx, sy = popup_cx + _SLOTS_DX[0], ey + _TAB_DY
     crop_img = win32_io.get_screenshot(crop=[max(0, sx - 18), max(0, sy - 18), sx + 18, sy + 18])
     patch = np.asarray(crop_img.convert("RGB"), dtype=np.int16)
     chroma = np.max(patch, axis=2) - np.min(patch, axis=2)
@@ -178,10 +178,86 @@ def _is_on_page_zero(ex: int, ey: int) -> bool:
     return colored_pixels < 12
 
 
-def _find_emoji_button(rect: list[int]) -> tuple[int, int]:
-    """Compute exact (emoji_x, emoji_y) anchored to WeChat window rect (x1+400, y2-56 for standard sidebar)."""
-    x1, _y1, _x2, y2 = rect
-    return (x1 + 400, y2 - 56)
+def _visible_rect(rect: list[int]) -> list[int]:
+    """Clamp Win32 window rect (which has -11px invisible DWM borders when maximized) to screen bounds."""
+    sw, sh = win32_io.get_screen_size()
+    return [
+        max(0, int(rect[0])),
+        max(0, int(rect[1])),
+        min(sw, int(rect[2])),
+        min(sh, int(rect[3])),
+    ]
+
+
+def _scan_split_strip(strip_gray: np.ndarray, lo: int, hi: int) -> int | None:
+    """Find the vertical split line between sidebar and uniform chat pane in a grayscale horizontal strip."""
+    cm = strip_gray.mean(axis=0)
+    cs = strip_gray.std(axis=0)
+    width = len(cm)
+    best_rx: int | None = None
+    best_score = 0.0
+    for rx in range(lo, min(hi, width - 24)):
+        left_m = cm[rx - 10 : rx - 2].mean()
+        r_near = cm[rx + 3 : rx + 22]
+        r_wide = cm[rx + 4 : min(width, rx + 110)]
+        r_vstd = cs[rx + 4 : min(width, rx + 110)].mean()
+        step = r_near.mean() - left_m
+        if abs(step) >= 7.0 and r_near.std() < 2.5 and r_wide.std() < 4.0 and r_vstd < 5.5:
+            score = abs(step) * (1.5 if step > 0 else 1.0)
+            if score > best_score:
+                best_score = score
+                best_rx = rx
+    return best_rx
+
+
+def detect_chat_pane_split_x(rect: list[int]) -> int:
+    """Dynamically locate the vertical split line (screen X) between WeChat's sidebar and chat pane (~4ms).
+
+    Supports BOTH compact avatar-rail mode (~160-200px) AND expanded/dragged sidebar widths (240-900px),
+    with a fallback strip inside the bottom input box if messages touch the top strip.
+    """
+    x1, y1, x2, y2 = _visible_rect(rect)
+    win_w = x2 - x1
+    win_h = y2 - y1
+    # Start right of the ~88px left app-icon rail so compact mode (~178px) is detected cleanly
+    lo = max(135, int(win_w * 0.052))
+    hi = min(win_w - 260, 920)
+    if hi <= lo:
+        return x1 + max(180, win_w // 2)
+
+    # Strip 1: right below the header divider (clean flat background on chat pane side)
+    b_y1 = y1 + min(115, max(40, win_h // 6))
+    b_y2 = min(y2 - 20, b_y1 + 26)
+    strip = np.asarray(win32_io.get_screenshot(crop=[x1, b_y1, x2, b_y2]).convert("L"), dtype=np.float64)
+    best_rx = _scan_split_strip(strip, lo, hi)
+    if best_rx is not None:
+        return x1 + best_rx
+
+    # Strip 2 fallback: inside the bottom input box (always flat background, zero bubbles/avatars)
+    i_y1 = max(y1 + 160, y2 - 150)
+    i_y2 = min(y2 - 80, i_y1 + 26)
+    if i_y2 > i_y1 + 8:
+        strip2 = np.asarray(win32_io.get_screenshot(crop=[x1, i_y1, x2, i_y2]).convert("L"), dtype=np.float64)
+        best_rx = _scan_split_strip(strip2, lo, hi)
+        if best_rx is not None:
+            return x1 + best_rx
+
+    # Safe fallback: keep well right of typical expanded sidebar while staying left of right edge
+    return x1 + min(584, max(365, win_w - 420))
+
+
+def _find_emoji_button(rect: list[int], split_x: int | None = None) -> tuple[int, int]:
+    """Compute exact (emoji_x, emoji_y) anchored dynamically to the chat-pane split line."""
+    _x1, _y1, x2, y2 = _visible_rect(rect)
+    sx = split_x if split_x is not None else detect_chat_pane_split_x(rect)
+    ex = min(x2 - 180, sx + 45)
+    return (ex, y2 - 56)
+
+
+def _emoji_popup_center_x(rect: list[int], ex: int) -> int:
+    """Compute WeChat emoji popup horizontal center, accounting for left/right edge clamping in compact mode."""
+    x1, _y1, x2, _y2 = _visible_rect(rect)
+    return max(x1 + 344, min(x2 - 344, ex))
 
 
 def send_native_sticker(
@@ -189,11 +265,13 @@ def send_native_sticker(
     rect: list[int],
     mood: str = "auto",
     sticker_name: str | None = None,
+    split_x: int | None = None,
 ) -> dict[str, Any]:
     """Send a 100% native WeChat 小熊虫 sticker in ~0.55-0.85s with zero screenshot round-trips."""
     t0 = time.perf_counter()
     sticker = pick_sticker(mood=mood, sticker_name=sticker_name)
-    ex, ey = _find_emoji_button(rect)
+    ex, ey = _find_emoji_button(rect, split_x=split_x)
+    popup_cx = _emoji_popup_center_x(rect, ex)
     tab_y = ey + _TAB_DY
 
     # 1. Open emoji popup
@@ -202,22 +280,22 @@ def send_native_sticker(
 
     # 2. Reset strictly to Page 0 without EVER clicking Search icon on Page 0!
     for _ in range(4):
-        if _is_on_page_zero(ex, ey):
+        if _is_on_page_zero(popup_cx, ey):
             break
-        win32_io.click_mouse((ex + _LEFT_ARROW_DX, tab_y))
+        win32_io.click_mouse((popup_cx + _LEFT_ARROW_DX, tab_y))
         time.sleep(0.09)
 
     # 3. Advance to target page
     for _ in range(int(sticker["page"])):
-        win32_io.click_mouse((ex + _RIGHT_ARROW_DX, tab_y))
+        win32_io.click_mouse((popup_cx + _RIGHT_ARROW_DX, tab_y))
         time.sleep(0.09)
 
     # 4. Click target 小熊虫 series tab
-    win32_io.click_mouse((ex + _SLOTS_DX[int(sticker["slot"])], tab_y))
+    win32_io.click_mouse((popup_cx + _SLOTS_DX[int(sticker["slot"])], tab_y))
     time.sleep(0.14)
 
     # 5. Click target native sticker cell -> sends immediately!
-    sx = ex + _COLS_DX[int(sticker["col"])]
+    sx = popup_cx + _COLS_DX[int(sticker["col"])]
     sy = ey + _ROWS_DY[int(sticker["row"])]
     win32_io.click_mouse((sx, sy))
     time.sleep(0.08)
@@ -228,29 +306,30 @@ def send_native_sticker(
         "sticker": sticker["name"],
         "series": sticker["series"],
         "id": sticker["id"],
+        "popup_cx": popup_cx,
         "ms": round((time.perf_counter() - t0) * 1000, 1),
     }
 
 
-def read_active_chat_header(hwnd: int, rect: list[int]) -> tuple[str, str]:
-    """Read WeChat active chat title from ONLY the strict top-left chat header strip (~170ms).
+def read_active_chat_header(hwnd: int, rect: list[int], split_x: int | None = None) -> tuple[str, str]:
+    """Read WeChat active chat title from ONLY the strict top-left chat-pane header strip (~160ms).
 
-    Uses direct mss region capture (~14ms) + RapidOCR det_limit_type='max' (~155ms) on the narrow
-    top-left strip [x1+365 .. min(x2-140, x1+690), y1+42..y1+102] so right-side 搜一搜 split panes
-    can never falsely match expected_chat.
+    Anchors directly to detected `split_x` (never overlapping the sidebar '+' button) and crops
+    strictly left of the right-side toolbar so 搜一搜 split panes can never falsely match expected_chat.
     Returns (header_text, method).
     """
     _ = hwnd
-    x1, y1, x2, _y2 = rect
-    hdr_x1 = x1 + 365
+    _x1, y1, x2, _y2 = _visible_rect(rect)
+    sx = split_x if split_x is not None else detect_chat_pane_split_x(rect)
+    hdr_x1 = sx + 14
     hdr_y1 = y1 + 42
-    hdr_x2 = min(x2 - 140, x1 + 690)
-    hdr_y2 = y1 + 102
+    hdr_x2 = min(x2 - 140, sx + 520)
+    hdr_y2 = y1 + 112
 
     hdr = win32_io.get_screenshot(crop=[hdr_x1, hdr_y1, hdr_x2, hdr_y2])
     items = vision.run_ocr(hdr, hdr_x1, hdr_y1, max_side=640, use_cache=False)
-    header_text = " ".join(it["text"].strip() for it in items if it["center"][0] < hdr_x2 - 20).strip()
-    return header_text, "ocr_fast_crop"
+    header_text = " ".join(it["text"].strip() for it in items if it["center"][0] < hdr_x2 - 15).strip()
+    return header_text, "ocr_fast_crop_dynamic"
 
 
 def wechat_send_fast(
@@ -259,8 +338,9 @@ def wechat_send_fast(
     sticker_mood: str | None = None,
     sticker_name: str | None = None,
     expected_chat: str | None = None,
+    clear_draft: bool = False,
 ) -> dict[str, Any]:
-    """Atomic fast WeChat sender with STRICT UIA-first chat-header verification."""
+    """Atomic fast WeChat sender with compact/expanded split detection + pre/post-click double header lock."""
     t0 = time.perf_counter()
     if not expected_chat or not expected_chat.strip():
         return {
@@ -270,22 +350,44 @@ def wechat_send_fast(
         }
 
     hwnd, rect = focus_wechat_main()
-    x1, _y1, _x2, y2 = rect
+    _x1, _y1, x2, y2 = _visible_rect(rect)
+    split_x = detect_chat_pane_split_x(rect)
 
-    header_text, verify_method = read_active_chat_header(hwnd, rect)
+    # Check #1: Verify active chat BEFORE clicking anything
+    header_text, verify_method = read_active_chat_header(hwnd, rect, split_x=split_x)
     if "搜一搜" in header_text or expected_chat.strip().lower() not in header_text.lower():
         return {
             "ok": False,
             "verify_method": verify_method,
-            "error": f"Active chat mismatch (BLOCKED): expected {expected_chat!r}, actual header={header_text!r}",
+            "split_x": split_x,
+            "error": f"Active chat mismatch (BLOCKED pre-click): expected {expected_chat!r}, actual header={header_text!r}",
             "ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
     sent_text = False
     if text and text.strip():
-        input_pt = (x1 + 560, y2 - 150)
+        # Left-anchor strictly inside the chat pane's own input box (immune to right-side split browser panes!)
+        input_x = min(x2 - 120, split_x + 180)
+        input_pt = (input_x, y2 - 140)
         win32_io.click_mouse(input_pt)
-        time.sleep(0.05)
+        time.sleep(0.06)
+
+        # Check #2: Re-verify active chat AFTER clicking input box, BEFORE clearing/pasting or hitting Enter!
+        post_header, _ = read_active_chat_header(hwnd, rect, split_x=split_x)
+        if "搜一搜" in post_header or expected_chat.strip().lower() not in post_header.lower():
+            return {
+                "ok": False,
+                "verify_method": verify_method,
+                "split_x": split_x,
+                "error": f"Active chat shifted after input click (ABORTED before paste): expected {expected_chat!r}, actual header={post_header!r}",
+                "ms": round((time.perf_counter() - t0) * 1000, 1),
+            }
+
+        if clear_draft:
+            win32_io.send_shortcut("ctrl+a")
+            win32_io.send_shortcut("backspace")
+            time.sleep(0.04)
+
         win32_io.paste_unicode(text, restore_prior=True)
         time.sleep(0.04)
         win32_io.send_shortcut("enter")
@@ -298,11 +400,13 @@ def wechat_send_fast(
             rect=rect,
             mood=sticker_mood or "auto",
             sticker_name=sticker_name,
+            split_x=split_x,
         )
 
     return {
         "ok": True,
         "chat": header_text,
+        "split_x": split_x,
         "verify_method": verify_method,
         "sent_text": sent_text,
         "sticker": sticker_res,

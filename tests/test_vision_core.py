@@ -1,4 +1,4 @@
-"""Automated tests for windows-vision-mcp v1.5 (vision, patch snap, BatchAct guards, WeChatSend, CanvaExport, MCP)."""
+"""Automated tests for windows-vision-mcp v1.6 (vision, patch snap, BatchAct guards, WeChatSend compact/split, CanvaExport, MCP)."""
 
 from __future__ import annotations
 
@@ -115,6 +115,30 @@ def test_wechat_fast_rotation_and_safety() -> None:
         wechat_fast.HISTORY_FILE = orig_hist
 
 
+def test_wechat_compact_and_expanded_split_geometry() -> None:
+    import numpy as np
+
+    # Compact sidebar (~178px) synthetic grayscale strip (26 x 2560)
+    compact = np.full((26, 2560), 250.0, dtype=np.float64)
+    compact[:, 0:88] = 209.0
+    compact[:, 88:178] = 237.0
+    sx_compact = wechat_fast._scan_split_strip(compact, lo=135, hi=920)
+    assert sx_compact is not None and abs(sx_compact - 178) <= 3, f"Bad compact split_x: {sx_compact}"
+
+    # Expanded sidebar (~580px) synthetic grayscale strip
+    expanded = np.full((26, 2560), 250.0, dtype=np.float64)
+    expanded[:, 0:88] = 209.0
+    expanded[:, 88:580] = 235.0
+    sx_expanded = wechat_fast._scan_split_strip(expanded, lo=135, hi=920)
+    assert sx_expanded is not None and abs(sx_expanded - 580) <= 3, f"Bad expanded split_x: {sx_expanded}"
+
+    # Emoji popup center clamping: compact mode clamps to x1+344; expanded stays centered on ex
+    rect = [0, 0, 2560, 1528]
+    assert wechat_fast._emoji_popup_center_x(rect, 223) == 344
+    assert wechat_fast._emoji_popup_center_x(rect, 625) == 625
+    assert wechat_fast._emoji_popup_center_x(rect, 2400) == 2560 - 344
+
+
 def test_canva_stitch_png_zip() -> None:
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -193,6 +217,7 @@ if __name__ == "__main__":
     test_pixel_diff_and_live_frame()
     test_batch_act_safety_guards()
     test_wechat_fast_rotation_and_safety()
+    test_wechat_compact_and_expanded_split_geometry()
     test_canva_stitch_png_zip()
     test_mcp_stdio_handshake_and_zero_offload_peek()
-    print("ALL 7 TESTS PASSED!")
+    print("ALL 8 TESTS PASSED!")

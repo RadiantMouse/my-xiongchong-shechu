@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "windows-vision-mcp"
-version = "1.5.0"
+version = "1.6.0"
 description = "Zero-offload local visual Windows GUI MCP server: fast mss capture + downscaled/cached RapidOCR + OpenCV icon centroid + reliable switch_app + 12-series native WeChatSend + CanvaExportLongscroll."
 readme = "README.md"
 license = { text = "MIT" }

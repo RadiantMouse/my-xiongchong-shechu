@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import os
+import sys
 import tempfile
 import time
 from typing import Any
@@ -11,6 +13,11 @@ from fastmcp.utilities.types import Image
 from PIL import Image as PILImage
 
 from windows_vision_mcp import vision, win32_io
+
+if "crop" not in win32_io.get_screenshot.__code__.co_varnames:
+    win32_io = importlib.reload(win32_io)
+if "windows_vision_mcp.wechat_fast" in sys.modules:
+    importlib.reload(sys.modules["windows_vision_mcp.wechat_fast"])
 
 
 MAX_BATCH_STEPS = 8
@@ -144,7 +151,12 @@ def run_batch_act(
                 btn = str(step.get("button", "left"))
                 clicks = int(step.get("clicks", 1))
                 win32_io.click_mouse(loc, button=btn, clicks=clicks)
-                log_lines.append(f"{idx}. click({loc}, {btn}x{clicks})")
+                swait = max(0.0, min(3.0, float(step.get("wait", 0.0))))
+                if swait > 0:
+                    time.sleep(swait)
+                    log_lines.append(f"{idx}. click({loc}, {btn}x{clicks}, wait={swait:.2f}s)")
+                else:
+                    log_lines.append(f"{idx}. click({loc}, {btn}x{clicks})")
 
             elif op == "click_text":
                 query = str(step["text"])
@@ -153,8 +165,12 @@ def run_batch_act(
                 clicks = int(step.get("clicks", 1))
                 btn = str(step.get("button", "left"))
                 index = int(step.get("index", 0))
-                raw_now = win32_io.get_screenshot()
-                c_pil, c_rect = vision.crop_pil(raw_now, scrop)
+                if scrop and len(scrop) == 4:
+                    c_rect = [int(v) for v in scrop]
+                    c_pil = win32_io.get_screenshot(crop=c_rect)
+                else:
+                    raw_now = win32_io.get_screenshot()
+                    c_pil, c_rect = vision.crop_pil(raw_now, None)
                 items = vision.run_ocr(c_pil, c_rect[0], c_rect[1])
                 hit = vision.find_text_match(items, query, index=index)
                 if not hit:
@@ -164,6 +180,9 @@ def run_batch_act(
                 tx = hit["center"][0] + int(offset[0])
                 ty = hit["center"][1] + int(offset[1])
                 win32_io.click_mouse([tx, ty], button=btn, clicks=clicks)
+                swait = max(0.0, min(3.0, float(step.get("wait", 0.0))))
+                if swait > 0:
+                    time.sleep(swait)
                 log_lines.append(f"{idx}. click_text({query!r} -> {hit['text']!r} @ [{tx},{ty}], bbox={hit['bbox']})")
 
             elif op == "find_icon_near":
@@ -227,9 +246,13 @@ def run_batch_act(
                 log_lines.append(f"{idx}. type({text!r}, loc={loc}, clear={clear}, enter={press_enter}, paste={paste})")
 
             elif op in ("shortcut", "key"):
-                keys = str(step.get("keys") or step.get("shortcut") or step.get("name") or "")
+                raw_keys = step.get("keys") or step.get("shortcut") or step.get("name") or ""
+                keys = "+".join(str(k) for k in raw_keys) if isinstance(raw_keys, (list, tuple)) else str(raw_keys)
                 repeat = int(step.get("repeat", 1))
                 win32_io.send_shortcut(keys, repeat=repeat)
+                swait = max(0.0, min(3.0, float(step.get("wait", 0.0))))
+                if swait > 0:
+                    time.sleep(swait)
                 rep_s = f" x{repeat}" if repeat > 1 else ""
                 log_lines.append(f"{idx}. shortcut({keys!r}{rep_s})")
 
@@ -265,13 +288,13 @@ def run_batch_act(
             elif op == "scroll":
                 loc = step.get("loc")
                 direction = str(step.get("direction", "down"))
-                wt = int(step.get("wheel_times", 3))
+                wt = int(step.get("wheel_times", step.get("clicks", 3)))
                 stype = str(step.get("type", "vertical"))
                 win32_io.scroll_mouse(loc=loc, direction=direction, wheel_times=wt, scroll_type=stype)
                 log_lines.append(f"{idx}. scroll({direction}x{wt}, loc={loc})")
 
             elif op == "wait":
-                sec = max(0.0, min(3.0, float(step.get("sec", 0.2))))
+                sec = max(0.0, min(5.0, float(step.get("sec", 0.2))))
                 time.sleep(sec)
                 log_lines.append(f"{idx}. wait({sec:.2f}s)")
 
@@ -286,8 +309,12 @@ def run_batch_act(
 
             elif op == "ocr_scan":
                 scrop = step.get("crop", crop)
-                raw_now = win32_io.get_screenshot()
-                c_pil, c_rect = vision.crop_pil(raw_now, scrop)
+                if scrop and len(scrop) == 4:
+                    c_rect = [int(v) for v in scrop]
+                    c_pil = win32_io.get_screenshot(crop=c_rect)
+                else:
+                    raw_now = win32_io.get_screenshot()
+                    c_pil, c_rect = vision.crop_pil(raw_now, None)
                 items = vision.run_ocr(c_pil, c_rect[0], c_rect[1])
                 log_lines.append(f"{idx}. ocr_scan({c_rect}):\n" + vision.format_ocr_lines(items, max_items=30))
 
@@ -304,7 +331,7 @@ def run_batch_act(
             aborted = True
             break
 
-    wait_sec = max(0.0, min(2.0, float(after_wait)))
+    wait_sec = max(0.0, min(5.0, float(after_wait)))
     if wait_sec > 0:
         time.sleep(wait_sec)
 

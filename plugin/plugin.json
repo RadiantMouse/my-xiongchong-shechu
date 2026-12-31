@@ -1,8 +1,8 @@
 {
   "name": "windows-vision",
   "displayName": "我的小熊虫社畜 · Windows Vision",
-  "version": "1.5.0",
-  "description": "我的小熊虫社畜（Windows Vision v1.5）—— 面向 Windows 桌面端（微信 ↔ 可画等）的高速零落盘视觉自动化 MCP：mss 极速抓屏 + 缩放缓存 RapidOCR、Win32 TOPMOST-bounce 强切窗、12 系列原生态轮换小熊虫极速发消息（严格群名校验防串群）与可画一键无损长图导出拼接。",
+  "version": "1.6.0",
+  "description": "我的小熊虫社畜（Windows Vision v1.6）—— 面向 Windows 桌面端（微信 ↔ 可画 ↔ 秀米等）的高速零落盘视觉自动化 MCP：mss 极速抓屏 + 缩放缓存 RapidOCR、Win32 TOPMOST-bounce 强切窗、支持紧凑/展开侧栏与防分屏串群的 12 系列原生态小熊虫极速发消息、可画一键无损长图导出拼接。",
   "author": {
     "name": "RadiantMouse",
     "url": "https://github.com/RadiantMouse"
